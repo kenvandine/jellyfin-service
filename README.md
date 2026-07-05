@@ -21,6 +21,8 @@ Docker Compose, systemd, scheduled backups, and update tooling.
   automatically **daily** via `jellyfin-backup.timer`.
 - `jellyfin-update`: takes a backup, then pulls and redeploys the latest
   Jellyfin image, run automatically **weekly** via `jellyfin-update.timer`.
+- A host media directory (`HOST_MEDIA_DIR`, default `/home/ubuntu/media`)
+  bind-mounted straight into the container as the Jellyfin library.
 
 ## Prerequisites
 
@@ -33,7 +35,7 @@ Docker Compose, systemd, scheduled backups, and update tooling.
 
 ```bash
 cp config.env.example config.env
-$EDITOR config.env      # at minimum, review NETWORK_MODE and STATIC_IP
+$EDITOR config.env      # at minimum, review NETWORK_MODE, STATIC_IP, HOST_MEDIA_DIR
 ./install.sh
 ```
 
@@ -97,10 +99,17 @@ host that includes your physical NIC (e.g. `br0`) and set
 
 ### Media library
 
-Point `JELLYFIN_MEDIA_DIR` at wherever your media should live inside the
-container. If your media actually lives on the LXD host (e.g. an
-existing NAS mount), bind-mount it into the container before running
-`install.sh`, e.g.:
+Set `HOST_MEDIA_DIR` in `config.env` (default `/home/ubuntu/media`) and
+`install.sh` bind-mounts that host path into the container at
+`JELLYFIN_MEDIA_DIR` automatically - creating the host directory if it
+doesn't exist yet. Just drop your media into `HOST_MEDIA_DIR` on the
+host; it shows up inside the container/Jellyfin with no extra steps,
+and re-running `install.sh` after changing `HOST_MEDIA_DIR` updates the
+mount.
+
+Leave `HOST_MEDIA_DIR` blank to keep `JELLYFIN_MEDIA_DIR` purely inside
+the container instead (e.g. if you'd rather mount an existing NAS share
+yourself with a specific `disk` device, mount options, etc.):
 
 ```bash
 lxc config device add jellyfin media disk source=/path/on/host path=/srv/jellyfin/media

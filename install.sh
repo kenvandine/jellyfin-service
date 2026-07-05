@@ -81,6 +81,18 @@ else
   lxc config device add "$CONTAINER_NAME" eth0 nic "${nic_args[@]}" name=eth0
 fi
 
+# --- Bind-mount the media library from the host, if configured ---
+if [[ -n "${HOST_MEDIA_DIR:-}" ]]; then
+  : "${JELLYFIN_MEDIA_DIR:?config.env: JELLYFIN_MEDIA_DIR is required when HOST_MEDIA_DIR is set}"
+  echo "Mounting host media library '$HOST_MEDIA_DIR' -> '$JELLYFIN_MEDIA_DIR' ..."
+  mkdir -p "$HOST_MEDIA_DIR"
+  if lxc config device get "$CONTAINER_NAME" media source >/dev/null 2>&1; then
+    lxc config device set "$CONTAINER_NAME" media source="$HOST_MEDIA_DIR" path="$JELLYFIN_MEDIA_DIR"
+  else
+    lxc config device add "$CONTAINER_NAME" media disk source="$HOST_MEDIA_DIR" path="$JELLYFIN_MEDIA_DIR"
+  fi
+fi
+
 echo "Restarting container to apply networking ..."
 lxc restart "$CONTAINER_NAME"
 
