@@ -4,6 +4,6 @@
   <name replace-wildcards="yes">Jellyfin on %h</name>
   <service>
     <type>_http._tcp</type>
-    <port>8096</port>
+    <port>__WEB_PORT__</port>
   </service>
 </service-group>

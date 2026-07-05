@@ -11,7 +11,8 @@ Docker Compose, systemd, scheduled backups, and update tooling.
   from any device on your network.
 - Docker + Docker Compose installed inside the container, running the
   official `jellyfin/jellyfin` image with host networking (needed for
-  DLNA / network discovery).
+  DLNA / network discovery), fronted by an nginx reverse proxy so the
+  web UI is reachable on a plain port (default `80`).
 - A `jellyfin.service` systemd unit that starts/stops the stack, plus
   `jellyfin-start` / `jellyfin-stop` / `jellyfin-status` / `jellyfin-logs`
   convenience commands.
@@ -50,6 +51,7 @@ files or `config.env` will re-sync the container.
 | `BRIDGE_NAME` | Existing host bridge name, used when `NETWORK_MODE=bridged` |
 | `STATIC_IP` / `GATEWAY` / `CIDR_PREFIX` / `DNS_SERVERS` | Leave `STATIC_IP` blank for DHCP; set all four for a static address. Defaults to `192.168.1.24` with gateway `192.168.1.1` - adjust if your LAN differs |
 | `MDNS_HOSTNAME` | Advertises the container via mDNS as `<MDNS_HOSTNAME>.local` (default `jellyfin`, i.e. `jellyfin.local`). Blank disables mDNS |
+| `WEB_PORT` | Port the nginx reverse proxy listens on in front of Jellyfin (default `80`) |
 | `JELLYFIN_CONFIG_DIR` / `JELLYFIN_CACHE_DIR` / `JELLYFIN_MEDIA_DIR` | Paths *inside the container* for Jellyfin's data |
 | `BACKUP_DIR` / `BACKUP_RETENTION_DAYS` | Where backups land and how long they're kept |
 | `PUID` / `PGID` / `TZ` | Passed through to the Jellyfin container |
@@ -58,13 +60,30 @@ files or `config.env` will re-sync the container.
 
 When `MDNS_HOSTNAME` is set, `install.sh` installs and configures Avahi
 inside the container so it's reachable on the LAN as
-`http://jellyfin.local:8096` (no need to remember the IP), and publishes
-the web UI as a discoverable `_http._tcp` service (visible to tools like
-`avahi-browse` or your OS's network browser). This relies on multicast
-reaching the container's LAN segment, which works out of the box with
-`NETWORK_MODE=macvlan` or `bridged` since the container sits directly on
-the LAN. If another device on your network already claims the same
-`.local` name, change `MDNS_HOSTNAME` to something unique.
+`http://jellyfin.local` (no need to remember the IP), and publishes the
+web UI as a discoverable `_http._tcp` service on `WEB_PORT` (visible to
+tools like `avahi-browse` or your OS's network browser). This relies on
+multicast reaching the container's LAN segment, which works out of the
+box with `NETWORK_MODE=macvlan` or `bridged` since the container sits
+directly on the LAN. If another device on your network already claims
+the same `.local` name, change `MDNS_HOSTNAME` to something unique.
+
+### Web UI port (`80` by default)
+
+Jellyfin's own server can't safely bind to low ports like `80` (it
+needs root or a privileged-port capability, and has known crashes even
+when forced to try - see [jellyfin/jellyfin#14224](https://github.com/jellyfin/jellyfin/issues/14224)).
+So Jellyfin keeps listening on its normal port `8096` internally
+(still reachable directly, e.g. `http://jellyfin.local:8096`), and a
+small `nginx` container (`jellyfin-proxy` in `docker-compose.yml`,
+`nginx:stable`, host networking) listens on `WEB_PORT` and forwards to
+it, including WebSocket support. This gives you `http://jellyfin.local`
+or `http://192.168.1.24` with no port number.
+
+To change the port, edit `WEB_PORT` in `config.env` and re-run
+`./install.sh` (it must differ from `8096`). To drop the proxy
+entirely and only expose `8096`, remove the `jellyfin-proxy` service
+from `container/docker-compose.yml` and re-run `./install.sh`.
 
 ### About macvlan vs bridged
 

@@ -45,7 +45,8 @@ if [[ -n "${MDNS_HOSTNAME:-}" ]]; then
   else
     sed -i "/\[server\]/a host-name=${MDNS_HOSTNAME}" /etc/avahi/avahi-daemon.conf
   fi
-  install -m 0644 avahi-jellyfin.service /etc/avahi/services/jellyfin.service
+  sed "s/__WEB_PORT__/${WEB_PORT:-80}/" avahi-jellyfin.service > /etc/avahi/services/jellyfin.service
+  chmod 0644 /etc/avahi/services/jellyfin.service
   systemctl enable avahi-daemon
   systemctl restart avahi-daemon
 else
@@ -59,6 +60,7 @@ chown -R "${PUID}:${PGID}" "$JELLYFIN_CONFIG_DIR" "$JELLYFIN_CACHE_DIR" "$BACKUP
 echo "==> Deploying Docker Compose stack to /opt/jellyfin"
 mkdir -p /opt/jellyfin
 cp docker-compose.yml /opt/jellyfin/docker-compose.yml
+cp nginx-default.conf.template /opt/jellyfin/nginx-default.conf.template
 grep -v '^#' config.env | grep '=' > /opt/jellyfin/.env
 
 echo "==> Installing management scripts to /usr/local/bin"

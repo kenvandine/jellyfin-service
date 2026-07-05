@@ -133,6 +133,7 @@ lxc exec "$CONTAINER_NAME" -- mkdir -p /root/jellyfin-setup
 container_files=(
   setup.sh
   docker-compose.yml
+  nginx-default.conf.template
   avahi-jellyfin.service
   jellyfin.service
   jellyfin-start.sh
@@ -158,7 +159,12 @@ echo
 echo "=================================================================="
 echo "Jellyfin deployment complete."
 if [[ -n "$container_ip" ]]; then
-  echo "Web UI: http://${container_ip}:8096"
+  echo "Web UI: http://${container_ip}:${WEB_PORT:-80}"
+fi
+if [[ -n "${MDNS_HOSTNAME:-}" ]]; then
+  port_suffix=""
+  [[ "${WEB_PORT:-80}" != "80" ]] && port_suffix=":${WEB_PORT}"
+  echo "         http://${MDNS_HOSTNAME}.local${port_suffix}"
 fi
 echo "Manage it with (inside the container, e.g. via 'lxc exec $CONTAINER_NAME -- bash'):"
 echo "  jellyfin-start / jellyfin-stop / jellyfin-status / jellyfin-logs"
