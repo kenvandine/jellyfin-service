@@ -1,0 +1,36 @@
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    # Host networking is used because the container already has its own
+    # LAN-routable IP (via LXD macvlan/bridged); this gives Jellyfin
+    # working DLNA/network discovery without extra port mappings.
+    network_mode: host
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Etc/UTC}
+    volumes:
+      - ${JELLYFIN_CONFIG_DIR:-/srv/jellyfin/config}:/config
+      - ${JELLYFIN_CACHE_DIR:-/srv/jellyfin/cache}:/cache
+      - ${JELLYFIN_MEDIA_DIR:-/srv/jellyfin/media}:/media
+    restart: unless-stopped
+    # Uncomment to pass through Intel/AMD GPU hardware transcoding:
+    # devices:
+    #   - /dev/dri:/dev/dri
+
+  jellyfin-proxy:
+    # Jellyfin itself can't safely bind port 80 (needs root / a
+    # privileged-port capability and has known crashes when forced to).
+    # nginx's master process starts as root, so it can bind low ports and
+    # forward to Jellyfin on its normal port 8096.
+    image: nginx:stable
+    container_name: jellyfin-proxy
+    network_mode: host
+    environment:
+      - WEB_PORT=${WEB_PORT:-80}
+    volumes:
+      - ./nginx-default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    restart: unless-stopped
+    depends_on:
+      - jellyfin
