@@ -48,10 +48,23 @@ files or `config.env` will re-sync the container.
 | `NETWORK_MODE` | `macvlan` (default, no host changes needed) or `bridged` (attaches to an existing bridge) |
 | `PARENT_IFACE` | Host NIC for macvlan; auto-detected from the default route if blank |
 | `BRIDGE_NAME` | Existing host bridge name, used when `NETWORK_MODE=bridged` |
-| `STATIC_IP` / `GATEWAY` / `CIDR_PREFIX` / `DNS_SERVERS` | Leave `STATIC_IP` blank for DHCP; set all four for a static address |
+| `STATIC_IP` / `GATEWAY` / `CIDR_PREFIX` / `DNS_SERVERS` | Leave `STATIC_IP` blank for DHCP; set all four for a static address. Defaults to `192.168.1.24` with gateway `192.168.1.1` - adjust if your LAN differs |
+| `MDNS_HOSTNAME` | Advertises the container via mDNS as `<MDNS_HOSTNAME>.local` (default `jellyfin`, i.e. `jellyfin.local`). Blank disables mDNS |
 | `JELLYFIN_CONFIG_DIR` / `JELLYFIN_CACHE_DIR` / `JELLYFIN_MEDIA_DIR` | Paths *inside the container* for Jellyfin's data |
 | `BACKUP_DIR` / `BACKUP_RETENTION_DAYS` | Where backups land and how long they're kept |
 | `PUID` / `PGID` / `TZ` | Passed through to the Jellyfin container |
+
+### mDNS (`jellyfin.local`)
+
+When `MDNS_HOSTNAME` is set, `install.sh` installs and configures Avahi
+inside the container so it's reachable on the LAN as
+`http://jellyfin.local:8096` (no need to remember the IP), and publishes
+the web UI as a discoverable `_http._tcp` service (visible to tools like
+`avahi-browse` or your OS's network browser). This relies on multicast
+reaching the container's LAN segment, which works out of the box with
+`NETWORK_MODE=macvlan` or `bridged` since the container sits directly on
+the LAN. If another device on your network already claims the same
+`.local` name, change `MDNS_HOSTNAME` to something unique.
 
 ### About macvlan vs bridged
 

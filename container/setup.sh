@@ -34,6 +34,24 @@ fi
 
 systemctl enable --now docker
 
+if [[ -n "${MDNS_HOSTNAME:-}" ]]; then
+  echo "==> Configuring mDNS advertising as ${MDNS_HOSTNAME}.local"
+  apt-get install -y avahi-daemon avahi-utils libnss-mdns
+  hostnamectl set-hostname "${MDNS_HOSTNAME}"
+  if grep -q '^host-name=' /etc/avahi/avahi-daemon.conf; then
+    sed -i "s/^host-name=.*/host-name=${MDNS_HOSTNAME}/" /etc/avahi/avahi-daemon.conf
+  elif grep -q '^#host-name=' /etc/avahi/avahi-daemon.conf; then
+    sed -i "s/^#host-name=.*/host-name=${MDNS_HOSTNAME}/" /etc/avahi/avahi-daemon.conf
+  else
+    sed -i "/\[server\]/a host-name=${MDNS_HOSTNAME}" /etc/avahi/avahi-daemon.conf
+  fi
+  install -m 0644 avahi-jellyfin.service /etc/avahi/services/jellyfin.service
+  systemctl enable avahi-daemon
+  systemctl restart avahi-daemon
+else
+  echo "==> MDNS_HOSTNAME not set, skipping mDNS setup"
+fi
+
 echo "==> Creating Jellyfin directories"
 mkdir -p "$JELLYFIN_CONFIG_DIR" "$JELLYFIN_CACHE_DIR" "$JELLYFIN_MEDIA_DIR" "$BACKUP_DIR"
 chown -R "${PUID}:${PGID}" "$JELLYFIN_CONFIG_DIR" "$JELLYFIN_CACHE_DIR" "$BACKUP_DIR"

@@ -133,6 +133,7 @@ lxc exec "$CONTAINER_NAME" -- mkdir -p /root/jellyfin-setup
 container_files=(
   setup.sh
   docker-compose.yml
+  avahi-jellyfin.service
   jellyfin.service
   jellyfin-start.sh
   jellyfin-stop.sh
