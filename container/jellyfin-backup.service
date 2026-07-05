@@ -1,0 +1,7 @@
+[Unit]
+Description=Jellyfin configuration backup
+After=jellyfin.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/jellyfin-backup

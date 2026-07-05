@@ -1,1 +1,127 @@
 # jellyfin-service
+
+Spins up an LXD container with a LAN-reachable IP and deploys a fully
+functional [Jellyfin](https://jellyfin.org/) media server into it via
+Docker Compose, systemd, scheduled backups, and update tooling.
+
+## What you get
+
+- An LXD container attached directly to your LAN (macvlan, or bridged to
+  an existing host bridge) so Jellyfin gets its own IP address, reachable
+  from any device on your network.
+- Docker + Docker Compose installed inside the container, running the
+  official `jellyfin/jellyfin` image with host networking (needed for
+  DLNA / network discovery).
+- A `jellyfin.service` systemd unit that starts/stops the stack, plus
+  `jellyfin-start` / `jellyfin-stop` / `jellyfin-status` / `jellyfin-logs`
+  convenience commands.
+- `jellyfin-backup`: tars up the Jellyfin config directory (library
+  metadata, users, plugins, settings) with retention-based pruning, run
+  automatically **daily** via `jellyfin-backup.timer`.
+- `jellyfin-update`: takes a backup, then pulls and redeploys the latest
+  Jellyfin image, run automatically **weekly** via `jellyfin-update.timer`.
+
+## Prerequisites
+
+- LXD installed and initialized on the host (`sudo snap install lxd &&
+  sudo lxd init`), and your user in the `lxd` group.
+- A LAN interface on the host to hang the container's networking off of
+  (auto-detected, or set explicitly).
+
+## Quick start
+
+```bash
+cp config.env.example config.env
+$EDITOR config.env      # at minimum, review NETWORK_MODE and STATIC_IP
+./install.sh
+```
+
+The script is idempotent: re-running it after editing `container/*`
+files or `config.env` will re-sync the container.
+
+## Configuration (`config.env`)
+
+| Variable | Purpose |
+|---|---|
+| `CONTAINER_NAME` | LXD container name (default `jellyfin`) |
+| `LXD_IMAGE` | Image alias to launch (default `ubuntu:22.04`) |
+| `NETWORK_MODE` | `macvlan` (default, no host changes needed) or `bridged` (attaches to an existing bridge) |
+| `PARENT_IFACE` | Host NIC for macvlan; auto-detected from the default route if blank |
+| `BRIDGE_NAME` | Existing host bridge name, used when `NETWORK_MODE=bridged` |
+| `STATIC_IP` / `GATEWAY` / `CIDR_PREFIX` / `DNS_SERVERS` | Leave `STATIC_IP` blank for DHCP; set all four for a static address |
+| `JELLYFIN_CONFIG_DIR` / `JELLYFIN_CACHE_DIR` / `JELLYFIN_MEDIA_DIR` | Paths *inside the container* for Jellyfin's data |
+| `BACKUP_DIR` / `BACKUP_RETENTION_DAYS` | Where backups land and how long they're kept |
+| `PUID` / `PGID` / `TZ` | Passed through to the Jellyfin container |
+
+### About macvlan vs bridged
+
+`macvlan` (the default) gives the container its own MAC/IP on the LAN
+without touching the host's network config, but the **LXD host itself
+cannot talk to the container** over that interface — other devices on
+the LAN can, which is normally all that matters for a media server. If
+you need the host to reach Jellyfin directly too, set up a bridge on the
+host that includes your physical NIC (e.g. `br0`) and set
+`NETWORK_MODE=bridged` with `BRIDGE_NAME=br0`.
+
+### Media library
+
+Point `JELLYFIN_MEDIA_DIR` at wherever your media should live inside the
+container. If your media actually lives on the LXD host (e.g. an
+existing NAS mount), bind-mount it into the container before running
+`install.sh`, e.g.:
+
+```bash
+lxc config device add jellyfin media disk source=/path/on/host path=/srv/jellyfin/media
+```
+
+## Managing Jellyfin
+
+Run these inside the container (`lxc exec jellyfin -- bash`, then):
+
+```bash
+jellyfin-start     # systemctl start jellyfin.service
+jellyfin-stop       # systemctl stop jellyfin.service
+jellyfin-status      # unit + container status
+jellyfin-logs        # follow container logs
+jellyfin-backup      # run a backup on demand
+jellyfin-update      # check for/apply an update on demand
+```
+
+Check the timers:
+
+```bash
+systemctl list-timers jellyfin-backup.timer jellyfin-update.timer
+```
+
+Disable auto-update (keep only manual updates) if you'd rather control
+timing yourself:
+
+```bash
+systemctl disable --now jellyfin-update.timer
+```
+
+## Backups
+
+Backups are gzip tarballs of `JELLYFIN_CONFIG_DIR`, written to
+`BACKUP_DIR` as `jellyfin-config-<timestamp>.tar.gz`, pruned after
+`BACKUP_RETENTION_DAYS`. To restore, stop Jellyfin, extract over the
+config directory, and start it again:
+
+```bash
+jellyfin-stop
+rm -rf /srv/jellyfin/config
+tar -xzf /srv/jellyfin/backups/jellyfin-config-<timestamp>.tar.gz -C /srv/jellyfin
+jellyfin-start
+```
+
+## Troubleshooting
+
+- **Docker won't start in the container**: this setup enables
+  `security.nesting` and syscall interception needed for Docker inside
+  LXD, which works on modern kernels/LXD versions. If `dockerd` still
+  fails, check `journalctl -u docker` inside the container.
+- **Can't reach the web UI from the LXD host**: expected under
+  `NETWORK_MODE=macvlan` (see above) — try from another LAN device, or
+  switch to `bridged`.
+- **No IP assigned**: check `lxc list` on the host; for `macvlan`/DHCP,
+  make sure your router's DHCP is reachable on `PARENT_IFACE`'s segment.

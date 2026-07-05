@@ -1,0 +1,8 @@
+[Unit]
+Description=Jellyfin update check
+After=jellyfin.service docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/jellyfin-update
